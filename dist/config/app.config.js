@@ -27,5 +27,9 @@ exports.default = () => ({
         secretKey: process.env.STORAGE_SECRET_KEY ?? '',
         maxFileSizeBytes: Number(process.env.STORAGE_MAX_FILE_SIZE_MB ?? 10) * 1024 * 1024,
     },
+    googleDrive: {
+        credentialsFile: process.env.GOOGLE_DRIVE_CREDENTIALS_FILE?.trim() ?? '',
+        syncIntervalMinutes: Number(process.env.GOOGLE_DRIVE_SYNC_INTERVAL_MINUTES ?? 10),
+    },
 });
 //# sourceMappingURL=app.config.js.map

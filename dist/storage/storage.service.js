@@ -68,7 +68,10 @@ let StorageService = StorageService_1 = class StorageService {
             },
         });
     }
-    async upload(file, prefix) {
+    upload(file, prefix) {
+        return this.uploadBuffer(file, prefix);
+    }
+    async uploadBuffer(file, prefix) {
         const key = `${prefix}/${(0, node_crypto_1.randomUUID)()}.${this.extensionFor(file)}`;
         try {
             await this.client.send(new client_s3_1.PutObjectCommand({
@@ -76,7 +79,7 @@ let StorageService = StorageService_1 = class StorageService {
                 Key: key,
                 Body: file.buffer,
                 ContentType: file.mimetype,
-                ContentLength: file.size,
+                ContentLength: file.buffer.length,
             }));
         }
         catch (caught) {
@@ -86,7 +89,7 @@ let StorageService = StorageService_1 = class StorageService {
         return {
             key,
             url: `${this.publicUrl}/${this.bucket}/${key}`,
-            tamanho: file.size,
+            tamanho: file.buffer.length,
             tipo: file.mimetype,
             nomeOriginal: file.originalname,
         };

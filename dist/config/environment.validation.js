@@ -23,6 +23,7 @@ function validateEnvironment(config) {
         ? config.STORAGE_SECRET_KEY
         : '';
     const storageMaxFileSizeMb = Number(config.STORAGE_MAX_FILE_SIZE_MB ?? 10);
+    const driveSyncIntervalMinutes = Number(config.GOOGLE_DRIVE_SYNC_INTERVAL_MINUTES ?? 10);
     if (!environments.has(environment)) {
         throw new Error('NODE_ENV deve ser development, test ou production.');
     }
@@ -68,6 +69,11 @@ function validateEnvironment(config) {
         storageMaxFileSizeMb < 1 ||
         storageMaxFileSizeMb > 100) {
         throw new Error('STORAGE_MAX_FILE_SIZE_MB deve estar entre 1 e 100.');
+    }
+    if (!Number.isInteger(driveSyncIntervalMinutes) ||
+        driveSyncIntervalMinutes < 1 ||
+        driveSyncIntervalMinutes > 1440) {
+        throw new Error('GOOGLE_DRIVE_SYNC_INTERVAL_MINUTES deve ser um inteiro entre 1 e 1440.');
     }
     return config;
 }

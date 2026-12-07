@@ -130,21 +130,22 @@ model Usuario {
 }
 
 model Projeto {
-  id           String             @id @default(uuid())
-  empresaId    String
-  empresa      Empresa            @relation(fields: [empresaId], references: [id])
-  clienteId    String
-  cliente      Cliente            @relation(fields: [clienteId], references: [id])
-  nome         String
-  status       StatusProjeto      @default(ATIVO)
-  usuarios     UsuarioProjeto[]
-  tecnicas     Tecnica[]
-  localizacoes Localizacao[]
-  obras        Obra[]
-  fichasMae    FichaMae[]
-  filtrosBusca FiltroBuscaSalvo[]
-  criadoEm     DateTime           @default(now())
-  atualizadoEm DateTime           @updatedAt
+  id              String             @id @default(uuid())
+  empresaId       String
+  empresa         Empresa            @relation(fields: [empresaId], references: [id])
+  clienteId       String
+  cliente         Cliente            @relation(fields: [clienteId], references: [id])
+  nome            String
+  status          StatusProjeto      @default(ATIVO)
+  usuarios        UsuarioProjeto[]
+  tecnicas        Tecnica[]
+  localizacoes    Localizacao[]
+  obras           Obra[]
+  fichasMae       FichaMae[]
+  filtrosBusca    FiltroBuscaSalvo[]
+  integracaoDrive IntegracaoDrive?
+  criadoEm        DateTime           @default(now())
+  atualizadoEm    DateTime           @updatedAt
 
   @@unique([clienteId, nome])
   @@index([empresaId, status])
@@ -256,6 +257,8 @@ model Obra {
   venda                 Venda?
   avaliacoes            AvaliacaoFinanceira[]
   seguros               SeguroObra[]
+  pastasDrive           PastaDrive[]
+  arquivosDrive         ArquivoDrive[]
   criadoEm              DateTime              @default(now())
   atualizadoEm          DateTime              @updatedAt
 
@@ -291,15 +294,16 @@ model FichaMae {
 }
 
 model ImagemObra {
-  id           String   @id @default(uuid())
+  id           String        @id @default(uuid())
   obraId       String
-  obra         Obra     @relation("ImagensDaObra", fields: [obraId], references: [id], onDelete: Cascade)
+  obra         Obra          @relation("ImagensDaObra", fields: [obraId], references: [id], onDelete: Cascade)
   imagemUrl    String
   creditos     String?
   observacoes  String?
-  principalDe  Obra?    @relation("ImagemPrincipalObra")
-  criadoEm     DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  principalDe  Obra?         @relation("ImagemPrincipalObra")
+  arquivoDrive ArquivoDrive?
+  criadoEm     DateTime      @default(now())
+  atualizadoEm DateTime      @updatedAt
 
   @@index([obraId, criadoEm])
 }
@@ -312,6 +316,7 @@ model AnexoObra {
   tipo         TipoArquivoAnexo
   observacoes  String?
   extensao     String?
+  arquivoDrive ArquivoDrive?
   criadoEm     DateTime         @default(now())
   atualizadoEm DateTime         @updatedAt
 
@@ -734,6 +739,7 @@ model Assinatura {
   localAssinaturaId String
   localAssinatura   LocalAssinatura @relation(fields: [localAssinaturaId], references: [id], onDelete: Restrict)
   imagemUrl         String?
+  arquivoDrive      ArquivoDrive?
   criadoEm          DateTime        @default(now())
   atualizadoEm      DateTime        @updatedAt
 
@@ -742,13 +748,14 @@ model Assinatura {
 }
 
 model Certificado {
-  id            String      @id @default(uuid())
+  id            String        @id @default(uuid())
   catalogacaoId String
-  catalogacao   Catalogacao @relation(fields: [catalogacaoId], references: [id], onDelete: Cascade)
+  catalogacao   Catalogacao   @relation(fields: [catalogacaoId], references: [id], onDelete: Cascade)
   imagemUrl     String
   observacoes   String?
-  criadoEm      DateTime    @default(now())
-  atualizadoEm  DateTime    @updatedAt
+  arquivoDrive  ArquivoDrive?
+  criadoEm      DateTime      @default(now())
+  atualizadoEm  DateTime      @updatedAt
 
   @@index([catalogacaoId])
 }
@@ -825,4 +832,83 @@ model FiltroBuscaSalvo {
 
   @@unique([projetoId, usuarioId, nome])
   @@index([projetoId, usuarioId])
+}
+
+enum StatusArquivoDrive {
+  IMPORTADO
+  IGNORADO
+  ERRO
+}
+
+/// Pasta do Google Drive ligada a um projeto. Cada subpasta direta vira uma
+/// obra (nome NUMERO_CLIENTE_ARTISTA, ex.: 001_MM_PALATNIK) e os arquivos dentro
+/// dela viram imagens, certificados, assinaturas ou anexos dessa obra. A sincronização só cria e atualiza: o que sai
+/// do Drive continua no sistema.
+model IntegracaoDrive {
+  id                    String         @id @default(uuid())
+  projetoId             String         @unique
+  projeto               Projeto        @relation(fields: [projetoId], references: [id], onDelete: Cascade)
+  pastaId               String
+  pastaNome             String
+  ativa                 Boolean        @default(true)
+  /// Preenchido enquanto uma sincronização roda; evita duas ao mesmo tempo.
+  sincronizandoDesde    DateTime?
+  ultimaSincronizacaoEm DateTime?
+  ultimoErro            String?
+  pastas                PastaDrive[]
+  arquivos              ArquivoDrive[]
+  criadoEm              DateTime       @default(now())
+  atualizadoEm          DateTime       @updatedAt
+}
+
+/// Subpasta do Drive e a obra que ela gerou. O vínculo é pelo ID da pasta, então
+/// renomear a pasta no Drive não cria outra obra. `mensagem` é erro quando não
+/// há obra e aviso quando há (ex.: artista não encontrado).
+model PastaDrive {
+  id           String          @id @default(uuid())
+  integracaoId String
+  integracao   IntegracaoDrive @relation(fields: [integracaoId], references: [id], onDelete: Cascade)
+  driveId      String
+  nome         String
+  obraId       String?
+  obra         Obra?           @relation(fields: [obraId], references: [id], onDelete: SetNull)
+  mensagem     String?
+  criadoEm     DateTime        @default(now())
+  atualizadoEm DateTime        @updatedAt
+
+  @@unique([integracaoId, driveId])
+  @@index([obraId])
+}
+
+/// Arquivo do Drive já visto pela sincronização. O checksum diz se ele mudou;
+/// sem mudança, o arquivo não é baixado de novo.
+model ArquivoDrive {
+  id            String             @id @default(uuid())
+  integracaoId  String
+  integracao    IntegracaoDrive    @relation(fields: [integracaoId], references: [id], onDelete: Cascade)
+  driveId       String
+  nome          String
+  caminho       String
+  mimeType      String
+  versao        String
+  status        StatusArquivoDrive
+  mensagem      String?
+  obraId        String?
+  obra          Obra?              @relation(fields: [obraId], references: [id], onDelete: SetNull)
+  imagemId      String?            @unique
+  imagem        ImagemObra?        @relation(fields: [imagemId], references: [id], onDelete: SetNull)
+  anexoId       String?            @unique
+  anexo         AnexoObra?         @relation(fields: [anexoId], references: [id], onDelete: SetNull)
+  certificadoId String?            @unique
+  certificado   Certificado?       @relation(fields: [certificadoId], references: [id], onDelete: SetNull)
+  assinaturaId  String?            @unique
+  assinatura    Assinatura?        @relation(fields: [assinaturaId], references: [id], onDelete: SetNull)
+  /// Papel lido do nome do arquivo (FRENTE, VERSO, ETIQUETA…); null nos demais.
+  papel         String?
+  criadoEm      DateTime           @default(now())
+  atualizadoEm  DateTime           @updatedAt
+
+  @@unique([integracaoId, driveId])
+  @@index([integracaoId, status])
+  @@index([obraId])
 }

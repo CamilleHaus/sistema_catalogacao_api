@@ -43,6 +43,7 @@ const financial_module_1 = require("./financial/financial.module");
 const work_media_module_1 = require("./work-media/work-media.module");
 const management_module_1 = require("./management/management.module");
 const storage_module_1 = require("./storage/storage.module");
+const google_drive_module_1 = require("./google-drive/google-drive.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -78,6 +79,7 @@ exports.AppModule = AppModule = __decorate([
             work_media_module_1.WorkMediaModule,
             management_module_1.ManagementModule,
             storage_module_1.StorageModule,
+            google_drive_module_1.GoogleDriveModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [

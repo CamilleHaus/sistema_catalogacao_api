@@ -22,6 +22,10 @@ export interface AppConfig {
         secretKey: string;
         maxFileSizeBytes: number;
     };
+    googleDrive: {
+        credentialsFile: string;
+        syncIntervalMinutes: number;
+    };
 }
 declare const _default: () => AppConfig;
 export default _default;

@@ -53,6 +53,11 @@ const EXTENSION_BY_MIME: Record<string, string> = {
 
 export const ACCEPTED_MIME_TYPES = Object.keys(EXTENSION_BY_MIME);
 
+export type StorageFile = Pick<
+  Express.Multer.File,
+  'buffer' | 'mimetype' | 'originalname'
+>;
+
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
@@ -67,7 +72,7 @@ export class StorageService {
     this.client = new S3Client({
       endpoint: storage.endpoint,
       region: storage.region,
-      // O MinIO não resolve bucket por subdomínio no endereço local.
+      // O RustFS local não resolve bucket por subdomínio.
       forcePathStyle: true,
       credentials: {
         accessKeyId: storage.accessKey,
@@ -77,7 +82,12 @@ export class StorageService {
   }
 
   /** Sobe o arquivo e devolve a URL pública de leitura. */
-  async upload(file: Express.Multer.File, prefix: string) {
+  upload(file: Express.Multer.File, prefix: string) {
+    return this.uploadBuffer(file, prefix);
+  }
+
+  /** Mesmo envio de `upload`, para arquivos que não vieram de um formulário. */
+  async uploadBuffer(file: StorageFile, prefix: string) {
     const key = `${prefix}/${randomUUID()}.${this.extensionFor(file)}`;
 
     try {
@@ -87,7 +97,7 @@ export class StorageService {
           Key: key,
           Body: file.buffer,
           ContentType: file.mimetype,
-          ContentLength: file.size,
+          ContentLength: file.buffer.length,
         }),
       );
     } catch (caught: unknown) {
@@ -100,7 +110,7 @@ export class StorageService {
     return {
       key,
       url: `${this.publicUrl}/${this.bucket}/${key}`,
-      tamanho: file.size,
+      tamanho: file.buffer.length,
       tipo: file.mimetype,
       nomeOriginal: file.originalname,
     };
@@ -162,7 +172,7 @@ export class StorageService {
     return key || null;
   }
 
-  private extensionFor(file: Express.Multer.File) {
+  private extensionFor(file: StorageFile) {
     return (
       EXTENSION_BY_MIME[file.mimetype] ||
       extname(file.originalname).slice(1).toLowerCase() ||

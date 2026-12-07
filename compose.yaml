@@ -17,22 +17,26 @@ services:
       timeout: 5s
       retries: 10
 
-  minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    container_name: sistema_catalogacao_minio
+  # Armazenamento compatível com S3. Substitui o MinIO, que deixou de publicar
+  # imagens Docker da edição comunitária.
+  storage:
+    image: rustfs/rustfs:1.0.7
+    container_name: sistema_catalogacao_storage
     restart: unless-stopped
-    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: catalogacao
-      MINIO_ROOT_PASSWORD: catalogacao
+      RUSTFS_ACCESS_KEY: catalogacao
+      RUSTFS_SECRET_KEY: catalogacao
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
     ports:
       # 9000 = API S3 (a aplicação e o navegador), 9001 = console web.
       - "9000:9000"
       - "9001:9001"
     volumes:
-      - minio_data:/data
+      - storage_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -40,19 +44,24 @@ services:
   # Cria o bucket e libera leitura anônima uma única vez; sai em seguida.
   # Leitura pública mantém `imagemUrl` sendo uma URL direta, como já era com
   # imagens externas — em produção troque por URL assinada.
-  minio_init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
-    container_name: sistema_catalogacao_minio_init
+  storage_init:
+    image: amazon/aws-cli:2.43.3
+    container_name: sistema_catalogacao_storage_init
     depends_on:
-      minio:
+      storage:
         condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: catalogacao
+      AWS_SECRET_ACCESS_KEY: catalogacao
+      AWS_DEFAULT_REGION: us-east-1
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 catalogacao catalogacao &&
-      mc mb --ignore-existing local/catalogacao &&
-      mc anonymous set download local/catalogacao
+      aws --endpoint-url http://storage:9000 s3api head-bucket --bucket catalogacao 2>/dev/null ||
+      aws --endpoint-url http://storage:9000 s3api create-bucket --bucket catalogacao &&
+      aws --endpoint-url http://storage:9000 s3api put-bucket-policy --bucket catalogacao --policy
+      '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::catalogacao/*\"]}]}'
       "
 
 volumes:
   postgres_data:
-  minio_data:
+  storage_data:

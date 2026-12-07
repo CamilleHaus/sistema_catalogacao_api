@@ -31,6 +31,7 @@ import { FinancialModule } from './financial/financial.module';
 import { WorkMediaModule } from './work-media/work-media.module';
 import { ManagementModule } from './management/management.module';
 import { StorageModule } from './storage/storage.module';
+import { GoogleDriveModule } from './google-drive/google-drive.module';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { StorageModule } from './storage/storage.module';
     WorkMediaModule,
     ManagementModule,
     StorageModule,
+    GoogleDriveModule,
   ],
   controllers: [AppController],
   providers: [

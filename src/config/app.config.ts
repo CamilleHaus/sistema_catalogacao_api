@@ -14,7 +14,7 @@ export interface AppConfig {
     resetPassword: string;
   };
   storage: {
-    /** Endereço S3 usado pela API para falar com o MinIO. */
+    /** Endereço S3 usado pela API para falar com o armazenamento (RustFS no ambiente local). */
     endpoint: string;
     /** Origem que o navegador usa para baixar o arquivo. */
     publicUrl: string;
@@ -23,6 +23,11 @@ export interface AppConfig {
     accessKey: string;
     secretKey: string;
     maxFileSizeBytes: number;
+  };
+  googleDrive: {
+    /** Caminho do JSON da conta de serviço. Vazio desliga a integração. */
+    credentialsFile: string;
+    syncIntervalMinutes: number;
   };
 }
 
@@ -55,5 +60,11 @@ export default (): AppConfig => ({
     secretKey: process.env.STORAGE_SECRET_KEY ?? '',
     maxFileSizeBytes:
       Number(process.env.STORAGE_MAX_FILE_SIZE_MB ?? 10) * 1024 * 1024,
+  },
+  googleDrive: {
+    credentialsFile: process.env.GOOGLE_DRIVE_CREDENTIALS_FILE?.trim() ?? '',
+    syncIntervalMinutes: Number(
+      process.env.GOOGLE_DRIVE_SYNC_INTERVAL_MINUTES ?? 10,
+    ),
   },
 });

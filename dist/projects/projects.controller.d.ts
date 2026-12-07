@@ -30,6 +30,7 @@ export declare class ProjectsController {
             obras: number;
             fichasMae: number;
             filtrosBusca: number;
+            integracaoDrive: number;
         };
     }[]>;
     create(currentUser: AuthenticatedUser, dto: CreateProjectDto): Promise<{
@@ -132,6 +133,7 @@ export declare class ProjectsController {
             obras: number;
             fichasMae: number;
             filtrosBusca: number;
+            integracaoDrive: number;
         };
     }>;
     update(currentUser: AuthenticatedUser, projetoId: string, dto: UpdateProjectDto): Promise<{
