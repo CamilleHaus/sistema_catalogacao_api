@@ -27,6 +27,7 @@ import {
   FOLDER_MIME,
   classifyFile,
   fileVersion,
+  findWorksFolder,
   folderUrl,
   fileRole,
   matchArtist,
@@ -40,8 +41,13 @@ import {
 /** Local usado nas assinaturas importadas; alguém ajusta depois na obra. */
 const LOCAL_ASSINATURA_PADRAO = 'A definir';
 
-/** Sincronização parada há mais tempo que isso é considerada travada. */
-const STALE_LOCK_MS = 30 * 60 * 1000;
+/**
+ * Sincronização sem sinal de vida há mais tempo que isso é dada como parada
+ * (a API reiniciou no meio, por exemplo) e outra pode começar.
+ */
+const STALE_LOCK_MS = 5 * 60 * 1000;
+/** Intervalo mínimo entre duas gravações do andamento no banco. */
+const PROGRESS_WRITE_MS = 2000;
 /** Pastas dentro da pasta da obra são lidas até esta profundidade. */
 const MAX_DEPTH = 10;
 
@@ -54,12 +60,29 @@ export interface SyncSummary {
   erro: string | null;
 }
 
+/** Andamento da sincronização em curso, mostrado na tela do Drive. */
+export type SyncProgress = {
+  obrasTotal: number;
+  obrasFeitas: number;
+  obraAtual: string | null;
+  arquivosTotal: number;
+  arquivosFeitos: number;
+};
+
+type SyncLock = { sincronizandoDesde: Date | null; pulsoEm: Date | null };
+
 interface SyncContext {
   integracaoId: string;
   projetoId: string;
   empresaId: string;
   codigoCliente: string;
   summary: SyncSummary;
+  progress: SyncProgress;
+  progressWrittenAt: number;
+  /** IDs do Drive vistos nesta rodada, para limpar pendências que sumiram. */
+  seen: Set<string>;
+  /** Falso se alguma pasta não pôde ser lida: aí nada é limpo. */
+  complete: boolean;
   /** Artistas da empresa, lidos uma vez por sincronização. */
   artists?: { id: string; nome: string }[];
 }
@@ -135,7 +158,10 @@ export class GoogleDriveService
         pastaId: integracao.pastaId,
         pastaNome: integracao.pastaNome,
         pastaUrl: folderUrl(integracao.pastaId),
-        sincronizando: this.isRunning(integracao.sincronizandoDesde),
+        sincronizando: this.isRunning(integracao),
+        progresso: this.isRunning(integracao)
+          ? ((integracao.progresso as SyncProgress | null) ?? null)
+          : null,
         ultimaSincronizacaoEm: integracao.ultimaSincronizacaoEm,
         ultimoErro: integracao.ultimoErro,
         resumo: await this.counts(integracao.id),
@@ -211,7 +237,7 @@ export class GoogleDriveService
       where: { projetoId },
     });
     if (current && current.pastaId !== pastaId) {
-      this.assertIdle(current.sincronizandoDesde);
+      this.assertIdle(current);
       // Outra pasta: começa do zero. Obras e arquivos já importados ficam.
       await this.prisma.integracaoDrive.delete({ where: { id: current.id } });
     }
@@ -230,7 +256,7 @@ export class GoogleDriveService
     });
     if (!integracao)
       throw new NotFoundException('Este projeto não está ligado ao Drive.');
-    this.assertIdle(integracao.sincronizandoDesde);
+    this.assertIdle(integracao);
     await this.prisma.integracaoDrive.delete({ where: { id: integracao.id } });
     return { removida: true };
   }
@@ -274,16 +300,22 @@ export class GoogleDriveService
   }
 
   private async claim(integracaoId: string) {
+    const cutoff = new Date(Date.now() - STALE_LOCK_MS);
+    const now = new Date();
     const { count } = await this.prisma.integracaoDrive.updateMany({
       where: {
         id: integracaoId,
         ativa: true,
         OR: [
           { sincronizandoDesde: null },
-          { sincronizandoDesde: { lt: new Date(Date.now() - STALE_LOCK_MS) } },
+          // Parada: começou e não dá sinal de vida há STALE_LOCK_MS.
+          {
+            sincronizandoDesde: { lt: cutoff },
+            OR: [{ pulsoEm: null }, { pulsoEm: { lt: cutoff } }],
+          },
         ],
       },
-      data: { sincronizandoDesde: new Date() },
+      data: { sincronizandoDesde: now, pulsoEm: now, progresso: Prisma.DbNull },
     });
     return count > 0;
   }
@@ -322,18 +354,46 @@ export class GoogleDriveService
         empresaId: integracao.projeto.empresaId,
         codigoCliente: integracao.projeto.cliente.codigo,
         summary,
+        progress: {
+          obrasTotal: 0,
+          obrasFeitas: 0,
+          obraAtual: null,
+          arquivosTotal: 0,
+          arquivosFeitos: 0,
+        },
+        progressWrittenAt: 0,
+        seen: new Set(),
+        complete: true,
       };
-      for (const item of this.sorted(await this.drive.listChildren(root.id))) {
-        if (item.mimeType === FOLDER_MIME) await this.syncFolder(context, item);
-        else
+      // Pasta do cliente com _PASTAS: as obras ficam ali, e o resto da pasta
+      // do cliente (contratos, planilhas…) não é do sistema.
+      const rootItems = await this.drive.listChildren(root.id);
+      const worksFolder = findWorksFolder(rootItems);
+      const items = this.sorted(
+        worksFolder ? await this.drive.listChildren(worksFolder.id) : rootItems,
+      );
+      const basePath = worksFolder
+        ? `${root.name}/${worksFolder.name}`
+        : root.name;
+      context.progress.obrasTotal = items.filter(
+        (item) => item.mimeType === FOLDER_MIME,
+      ).length;
+      await this.reportProgress(context, true);
+      for (const item of items) {
+        if (item.mimeType === FOLDER_MIME) {
+          await this.syncFolder(context, item);
+          context.progress.obrasFeitas++;
+          await this.reportProgress(context, true);
+        } else
           await this.ignoreFile(
             context,
             item,
-            `${root.name}/${item.name}`,
+            `${basePath}/${item.name}`,
             null,
             'Arquivo solto na pasta principal. Coloque-o dentro da pasta da obra.',
           );
       }
+      if (context.complete) await this.forgetVanished(context);
     } catch (caught: unknown) {
       summary.erro = this.message(caught);
       this.logger.warn(
@@ -344,6 +404,8 @@ export class GoogleDriveService
         where: { id: integracaoId },
         data: {
           sincronizandoDesde: null,
+          pulsoEm: null,
+          progresso: Prisma.DbNull,
           ultimaSincronizacaoEm: new Date(),
           ultimoErro: summary.erro,
         },
@@ -352,7 +414,49 @@ export class GoogleDriveService
     return summary;
   }
 
+  /** Grava o andamento e o sinal de vida; sem `force`, no máximo a cada 2 s. */
+  private async reportProgress(context: SyncContext, force = false) {
+    const now = Date.now();
+    if (!force && now - context.progressWrittenAt < PROGRESS_WRITE_MS) return;
+    context.progressWrittenAt = now;
+    await this.prisma.integracaoDrive.update({
+      where: { id: context.integracaoId },
+      data: { pulsoEm: new Date(now), progresso: { ...context.progress } },
+    });
+  }
+
+  /**
+   * Apaga as pendências (ignorados, erros, pastas sem obra) de itens que não
+   * estão mais no Drive. O que foi importado nunca é tocado.
+   */
+  private async forgetVanished(context: SyncContext) {
+    const { integracaoId, seen } = context;
+    const [files, folders] = await Promise.all([
+      this.prisma.arquivoDrive.findMany({
+        where: { integracaoId, status: { not: StatusArquivoDrive.IMPORTADO } },
+        select: { id: true, driveId: true },
+      }),
+      this.prisma.pastaDrive.findMany({
+        where: { integracaoId, obraId: null },
+        select: { id: true, driveId: true },
+      }),
+    ]);
+    const gone = (rows: { id: string; driveId: string }[]) =>
+      rows.filter((row) => !seen.has(row.driveId)).map((row) => row.id);
+    await this.prisma.arquivoDrive.deleteMany({
+      where: { id: { in: gone(files) } },
+    });
+    await this.prisma.pastaDrive.deleteMany({
+      where: { id: { in: gone(folders) } },
+    });
+  }
+
   private async syncFolder(context: SyncContext, folder: DriveItem) {
+    context.seen.add(folder.id);
+    context.progress.obraAtual = folder.name;
+    context.progress.arquivosTotal = 0;
+    context.progress.arquivosFeitos = 0;
+    await this.reportProgress(context, true);
     const key = {
       integracaoId_driveId: {
         integracaoId: context.integracaoId,
@@ -400,10 +504,16 @@ export class GoogleDriveService
         data: { mensagem: `Falha ao ler a pasta: ${this.message(caught)}` },
       });
       context.summary.erros++;
+      context.complete = false;
       return;
     }
-    for (const { item, caminho } of files)
+    context.progress.arquivosTotal = files.length;
+    await this.reportProgress(context, true);
+    for (const { item, caminho } of files) {
       await this.syncFile(context, obraId, item, caminho);
+      context.progress.arquivosFeitos++;
+      await this.reportProgress(context);
+    }
   }
 
   private async findOrCreateWork(context: SyncContext, numeroManual: string) {
@@ -481,6 +591,7 @@ export class GoogleDriveService
     item: DriveItem,
     caminho: string,
   ) {
+    context.seen.add(item.id);
     const versao = fileVersion(item);
     const existing = await this.prisma.arquivoDrive.findUnique({
       where: {
@@ -494,7 +605,9 @@ export class GoogleDriveService
       existing &&
       existing.versao === versao &&
       existing.obraId === obraId &&
-      existing.status !== StatusArquivoDrive.ERRO
+      // Ignorados e com erro são avaliados de novo: uma regra pode ter mudado
+      // (ex.: limite de tamanho maior). Sem mudança, ignoreFile não recria nada.
+      existing.status === StatusArquivoDrive.IMPORTADO
     ) {
       // Sem mudança no conteúdo. Se a imagem foi apagada no sistema, continua
       // apagada: só volta se o arquivo mudar no Drive.
@@ -788,6 +901,7 @@ export class GoogleDriveService
     obraId: string | null,
     motivo: string,
   ) {
+    context.seen.add(item.id);
     const existing = await this.prisma.arquivoDrive.findUnique({
       where: {
         integracaoId_driveId: {
@@ -881,18 +995,21 @@ export class GoogleDriveService
     return email;
   }
 
-  private assertIdle(sincronizandoDesde: Date | null) {
-    if (this.isRunning(sincronizandoDesde))
+  private assertIdle(lock: SyncLock) {
+    if (this.isRunning(lock))
       throw new ConflictException(
         'Há uma sincronização em andamento. Tente de novo quando ela terminar.',
       );
   }
 
-  private isRunning(sincronizandoDesde: Date | null) {
-    return (
-      sincronizandoDesde !== null &&
-      Date.now() - sincronizandoDesde.getTime() < STALE_LOCK_MS
+  /** Em andamento: começou e deu sinal de vida há menos de STALE_LOCK_MS. */
+  private isRunning({ sincronizandoDesde, pulsoEm }: SyncLock) {
+    if (!sincronizandoDesde) return false;
+    const last = Math.max(
+      sincronizandoDesde.getTime(),
+      pulsoEm?.getTime() ?? 0,
     );
+    return Date.now() - last < STALE_LOCK_MS;
   }
 
   private sorted(items: DriveItem[]) {

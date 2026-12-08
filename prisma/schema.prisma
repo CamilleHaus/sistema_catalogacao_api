@@ -853,6 +853,11 @@ model IntegracaoDrive {
   ativa                 Boolean        @default(true)
   /// Preenchido enquanto uma sincronização roda; evita duas ao mesmo tempo.
   sincronizandoDesde    DateTime?
+  /// Último sinal de vida da sincronização em andamento. Sem sinal há alguns
+  /// minutos, ela é dada como parada (ex.: a API reiniciou no meio).
+  pulsoEm               DateTime?
+  /// Andamento da sincronização em curso: obras e arquivos feitos e totais.
+  progresso             Json?
   ultimaSincronizacaoEm DateTime?
   ultimoErro            String?
   pastas                PastaDrive[]

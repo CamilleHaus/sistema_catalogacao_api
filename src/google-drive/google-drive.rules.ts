@@ -86,6 +86,20 @@ function attachmentType(mime: string): TipoArquivoAnexo {
 }
 
 /**
+ * Pasta do cliente que guarda as obras numa subpasta _PASTAS
+ * (MM_MARCOS E MARCIA/_PASTAS/001_MM_PALATNIK): devolve essa subpasta, de
+ * onde as obras são lidas. Sem ela, as obras ficam direto na pasta ligada.
+ */
+export function findWorksFolder(items: DriveItem[]): DriveItem | null {
+  return (
+    items.find(
+      (item) =>
+        item.mimeType === FOLDER_MIME && /^_PASTAS$/i.test(item.name.trim()),
+    ) ?? null
+  );
+}
+
+/**
  * Pasta da obra no padrão NÚMERO_CLIENTE_ARTISTA (ex.: 001_MM_PALATNIK). O
  * número vira o número manual e, com o código do cliente, o código de acervo
  * (001_MM). O artista é opcional (001_MM também vale).

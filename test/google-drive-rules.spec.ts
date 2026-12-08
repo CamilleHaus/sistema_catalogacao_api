@@ -5,6 +5,8 @@ import {
   classifyFile,
   fileVersion,
   fileRole,
+  findWorksFolder,
+  FOLDER_MIME,
   matchArtist,
   parseFolderId,
   parseWorkFolder,
@@ -12,6 +14,25 @@ import {
 
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_-012';
 const MB = 1024 * 1024;
+
+void test('acha a subpasta _PASTAS do cliente', () => {
+  const pastas = { id: 'p', name: '_PASTAS', mimeType: FOLDER_MIME };
+  const contrato = {
+    id: 'c',
+    name: 'contrato.pdf',
+    mimeType: 'application/pdf',
+  };
+  assert.equal(findWorksFolder([contrato, pastas]), pastas);
+  assert.equal(findWorksFolder([{ ...pastas, name: ' _pastas ' }])?.id, 'p');
+  // Arquivo com o mesmo nome não conta; sem _PASTAS, as obras ficam na raiz.
+  assert.equal(findWorksFolder([{ ...contrato, name: '_PASTAS' }]), null);
+  assert.equal(
+    findWorksFolder([
+      { id: 'o', name: '001_MM_PALATNIK', mimeType: FOLDER_MIME },
+    ]),
+    null,
+  );
+});
 
 void test('lê o ID da pasta pelo link ou direto', () => {
   assert.equal(parseFolderId(ID), ID);
