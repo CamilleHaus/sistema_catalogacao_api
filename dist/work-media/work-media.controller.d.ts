@@ -6,13 +6,13 @@ export declare class WorkMediaController {
     gallery(p: string, w: string, query: GalleryQueryDto): Promise<{
         imagens: {
             principal: boolean;
+            imagemUrl: string;
+            creditos: string | null;
+            observacoes: string | null;
+            obraId: string;
             id: string;
             criadoEm: Date;
             atualizadoEm: Date;
-            imagemUrl: string;
-            obraId: string;
-            creditos: string | null;
-            observacoes: string | null;
         }[];
         assinaturas: ({
             localAssinatura: {
@@ -20,12 +20,12 @@ export declare class WorkMediaController {
                 nome: string;
             };
         } & {
+            imagemUrl: string | null;
             id: string;
+            catalogacaoId: string;
+            localAssinaturaId: string;
             criadoEm: Date;
             atualizadoEm: Date;
-            imagemUrl: string | null;
-            localAssinaturaId: string;
-            catalogacaoId: string;
         })[];
         paginacao: {
             pagina: number;
@@ -35,74 +35,74 @@ export declare class WorkMediaController {
         };
     }>;
     createImage(p: string, w: string, dto: CreateWorkImageDto): Promise<{
+        imagemUrl: string;
+        creditos: string | null;
+        observacoes: string | null;
+        obraId: string;
         id: string;
         criadoEm: Date;
         atualizadoEm: Date;
-        imagemUrl: string;
-        obraId: string;
-        creditos: string | null;
-        observacoes: string | null;
     }>;
     updateImage(p: string, w: string, id: string, dto: UpdateWorkImageDto): Promise<{
+        imagemUrl: string;
+        creditos: string | null;
+        observacoes: string | null;
+        obraId: string;
         id: string;
         criadoEm: Date;
         atualizadoEm: Date;
-        imagemUrl: string;
-        obraId: string;
-        creditos: string | null;
-        observacoes: string | null;
     }>;
     setMain(p: string, w: string, id: string): Promise<{
         imagemId: string;
         principal: boolean;
     }>;
     removeImage(p: string, w: string, id: string): Promise<{
-        id: string;
-        criadoEm: Date;
-        atualizadoEm: Date;
         imagemUrl: string;
-        obraId: string;
         creditos: string | null;
         observacoes: string | null;
-    }>;
-    attachments(p: string, w: string): Promise<{
+        obraId: string;
         id: string;
         criadoEm: Date;
         atualizadoEm: Date;
-        obraId: string;
+    }>;
+    attachments(p: string, w: string): Promise<{
         observacoes: string | null;
-        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
         arquivoUrl: string;
+        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
+        obraId: string;
+        id: string;
+        criadoEm: Date;
+        atualizadoEm: Date;
         extensao: string | null;
     }[]>;
     createAttachment(p: string, w: string, dto: CreateWorkAttachmentDto): Promise<{
+        observacoes: string | null;
+        arquivoUrl: string;
+        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
+        obraId: string;
         id: string;
         criadoEm: Date;
         atualizadoEm: Date;
-        obraId: string;
-        observacoes: string | null;
-        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
-        arquivoUrl: string;
         extensao: string | null;
     }>;
     updateAttachment(p: string, w: string, id: string, dto: UpdateWorkAttachmentDto): Promise<{
+        observacoes: string | null;
+        arquivoUrl: string;
+        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
+        obraId: string;
         id: string;
         criadoEm: Date;
         atualizadoEm: Date;
-        obraId: string;
-        observacoes: string | null;
-        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
-        arquivoUrl: string;
         extensao: string | null;
     }>;
     removeAttachment(p: string, w: string, id: string): Promise<{
+        observacoes: string | null;
+        arquivoUrl: string;
+        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
+        obraId: string;
         id: string;
         criadoEm: Date;
         atualizadoEm: Date;
-        obraId: string;
-        observacoes: string | null;
-        tipo: import("@prisma/client").$Enums.TipoArquivoAnexo;
-        arquivoUrl: string;
         extensao: string | null;
     }>;
 }

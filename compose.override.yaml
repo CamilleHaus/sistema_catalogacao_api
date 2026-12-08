@@ -1,0 +1,5 @@
+﻿# Override local: o PostgreSQL instalado no Windows ja ocupa a porta 5432.
+services:
+  postgres:
+    ports: !override
+      - "5433:5432"
