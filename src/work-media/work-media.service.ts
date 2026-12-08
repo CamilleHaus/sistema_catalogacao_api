@@ -8,6 +8,7 @@ import { StorageService } from '../storage/storage.service';
 import type {
   CreateWorkAttachmentDto,
   CreateWorkImageDto,
+  GalleryQueryDto,
   UpdateWorkAttachmentDto,
   UpdateWorkImageDto,
 } from './dto/work-media.dto';
@@ -19,26 +20,49 @@ export class WorkMediaService {
     private readonly storage: StorageService,
   ) {}
 
-  async gallery(projetoId: string, obraId: string) {
+  /**
+   * Galeria em páginas: as assinaturas da catalogação abrem a lista, seguidas
+   * das imagens da obra, da mais antiga para a mais nova (o id desempata as
+   * criadas no mesmo instante, como na sincronização do Drive, para nenhuma
+   * pular ou repetir entre páginas). Cada página tem `limite` itens no total.
+   */
+  async gallery(projetoId: string, obraId: string, query: GalleryQueryDto) {
     await this.requireWork(projetoId, obraId);
-    const [images, signatures] = await Promise.all([
-      this.prisma.imagemObra.findMany({
-        where: { obraId },
-        orderBy: { criadoEm: 'desc' },
-        include: { principalDe: { select: { id: true } } },
-      }),
+    const { pagina, limite } = query;
+    const start = (pagina - 1) * limite;
+    const [imageCount, allSignatures] = await Promise.all([
+      this.prisma.imagemObra.count({ where: { obraId } }),
+      // Poucas por obra: lidas inteiras e cortadas aqui.
       this.prisma.assinatura.findMany({
         where: { catalogacao: { obraId }, imagemUrl: { not: null } },
-        orderBy: { criadoEm: 'desc' },
+        orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
         include: { localAssinatura: { select: { id: true, nome: true } } },
       }),
     ]);
+    const signatures = allSignatures.slice(start, start + limite);
+    const imagesTake = limite - signatures.length;
+    const images = imagesTake
+      ? await this.prisma.imagemObra.findMany({
+          where: { obraId },
+          orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
+          skip: Math.max(0, start - allSignatures.length),
+          take: imagesTake,
+          include: { principalDe: { select: { id: true } } },
+        })
+      : [];
+    const total = imageCount + allSignatures.length;
     return {
       imagens: images.map(({ principalDe, ...image }) => ({
         ...image,
         principal: principalDe?.id === obraId,
       })),
       assinaturas: signatures,
+      paginacao: {
+        pagina,
+        limite,
+        total,
+        totalPaginas: Math.ceil(total / limite),
+      },
     };
   }
 

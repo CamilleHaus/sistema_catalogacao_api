@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { PapelUsuario, PermissaoProjeto } from '@prisma/client';
 import { RequireProjectAccess } from '../auth/decorators/require-project-access.decorator';
@@ -14,6 +15,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import {
   CreateWorkAttachmentDto,
   CreateWorkImageDto,
+  GalleryQueryDto,
   UpdateWorkAttachmentDto,
   UpdateWorkImageDto,
 } from './dto/work-media.dto';
@@ -29,8 +31,9 @@ export class WorkMediaController {
   gallery(
     @Param('projetoId', new ParseUUIDPipe()) p: string,
     @Param('obraId', new ParseUUIDPipe()) w: string,
+    @Query() query: GalleryQueryDto,
   ) {
-    return this.service.gallery(p, w);
+    return this.service.gallery(p, w, query);
   }
   @Post('imagens')
   @RequireProjectAccess(PermissaoProjeto.EDITAR)

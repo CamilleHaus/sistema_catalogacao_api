@@ -1,11 +1,31 @@
+import { Type } from 'class-transformer';
 import { TipoArquivoAnexo } from '@prisma/client';
 import {
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsUrl,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
+
+/** Página da galeria. 24 fecha as grades de 2, 3, 4 e 6 colunas. */
+export class GalleryQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  pagina = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limite = 24;
+}
 
 export class CreateWorkImageDto {
   @IsUrl({
