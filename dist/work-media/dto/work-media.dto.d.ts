@@ -1,4 +1,8 @@
 import { TipoArquivoAnexo } from '@prisma/client';
+export declare class GalleryQueryDto {
+    pagina: number;
+    limite: number;
+}
 export declare class CreateWorkImageDto {
     imagemUrl: string;
     creditos?: string | null;

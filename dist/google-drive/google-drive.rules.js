@@ -5,6 +5,7 @@ exports.parseFolderId = parseFolderId;
 exports.folderUrl = folderUrl;
 exports.fileVersion = fileVersion;
 exports.classifyFile = classifyFile;
+exports.findWorksFolder = findWorksFolder;
 exports.parseWorkFolder = parseWorkFolder;
 exports.fileRole = fileRole;
 exports.matchArtist = matchArtist;
@@ -72,6 +73,9 @@ function attachmentType(mime) {
     if (/word|opendocument\.text|rtf|text\/plain/.test(mime))
         return client_1.TipoArquivoAnexo.DOCUMENTO;
     return client_1.TipoArquivoAnexo.OUTRO;
+}
+function findWorksFolder(items) {
+    return (items.find((item) => item.mimeType === exports.FOLDER_MIME && /^_PASTAS$/i.test(item.name.trim())) ?? null);
 }
 function parseWorkFolder(name, codigoCliente) {
     const match = /^\s*(\d+)_([A-Za-z0-9]+)(?:_(.*))?$/.exec(name);

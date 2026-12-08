@@ -12,6 +12,7 @@ export declare class GoogleDriveController {
             pastaNome: string;
             pastaUrl: string;
             sincronizando: boolean;
+            progresso: import("./google-drive.service").SyncProgress | null;
             ultimaSincronizacaoEm: Date | null;
             ultimoErro: string | null;
             resumo: {
@@ -46,6 +47,7 @@ export declare class GoogleDriveController {
             pastaNome: string;
             pastaUrl: string;
             sincronizando: boolean;
+            progresso: import("./google-drive.service").SyncProgress | null;
             ultimaSincronizacaoEm: Date | null;
             ultimoErro: string | null;
             resumo: {

@@ -20,26 +20,42 @@ let WorkMediaService = class WorkMediaService {
         this.prisma = prisma;
         this.storage = storage;
     }
-    async gallery(projetoId, obraId) {
+    async gallery(projetoId, obraId, query) {
         await this.requireWork(projetoId, obraId);
-        const [images, signatures] = await Promise.all([
-            this.prisma.imagemObra.findMany({
-                where: { obraId },
-                orderBy: { criadoEm: 'desc' },
-                include: { principalDe: { select: { id: true } } },
-            }),
+        const { pagina, limite } = query;
+        const start = (pagina - 1) * limite;
+        const [imageCount, allSignatures] = await Promise.all([
+            this.prisma.imagemObra.count({ where: { obraId } }),
             this.prisma.assinatura.findMany({
                 where: { catalogacao: { obraId }, imagemUrl: { not: null } },
-                orderBy: { criadoEm: 'desc' },
+                orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
                 include: { localAssinatura: { select: { id: true, nome: true } } },
             }),
         ]);
+        const signatures = allSignatures.slice(start, start + limite);
+        const imagesTake = limite - signatures.length;
+        const images = imagesTake
+            ? await this.prisma.imagemObra.findMany({
+                where: { obraId },
+                orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
+                skip: Math.max(0, start - allSignatures.length),
+                take: imagesTake,
+                include: { principalDe: { select: { id: true } } },
+            })
+            : [];
+        const total = imageCount + allSignatures.length;
         return {
             imagens: images.map(({ principalDe, ...image }) => ({
                 ...image,
                 principal: principalDe?.id === obraId,
             })),
             assinaturas: signatures,
+            paginacao: {
+                pagina,
+                limite,
+                total,
+                totalPaginas: Math.ceil(total / limite),
+            },
         };
     }
     async createImage(projetoId, obraId, dto) {

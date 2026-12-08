@@ -24,8 +24,8 @@ let WorkMediaController = class WorkMediaController {
     constructor(service) {
         this.service = service;
     }
-    gallery(p, w) {
-        return this.service.gallery(p, w);
+    gallery(p, w, query) {
+        return this.service.gallery(p, w, query);
     }
     createImage(p, w, dto) {
         return this.service.createImage(p, w, dto);
@@ -58,8 +58,9 @@ __decorate([
     (0, require_project_access_decorator_1.RequireProjectAccess)(client_1.PermissaoProjeto.VISUALIZAR),
     __param(0, (0, common_1.Param)('projetoId', new common_1.ParseUUIDPipe())),
     __param(1, (0, common_1.Param)('obraId', new common_1.ParseUUIDPipe())),
+    __param(2, (0, common_1.Query)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:paramtypes", [String, String, work_media_dto_1.GalleryQueryDto]),
     __metadata("design:returntype", void 0)
 ], WorkMediaController.prototype, "gallery", null);
 __decorate([

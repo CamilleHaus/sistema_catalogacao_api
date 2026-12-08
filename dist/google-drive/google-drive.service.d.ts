@@ -13,6 +13,13 @@ export interface SyncSummary {
     erros: number;
     erro: string | null;
 }
+export type SyncProgress = {
+    obrasTotal: number;
+    obrasFeitas: number;
+    obraAtual: string | null;
+    arquivosTotal: number;
+    arquivosFeitos: number;
+};
 export declare class GoogleDriveService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly prisma;
     private readonly storage;
@@ -35,6 +42,7 @@ export declare class GoogleDriveService implements OnApplicationBootstrap, OnMod
             pastaNome: string;
             pastaUrl: string;
             sincronizando: boolean;
+            progresso: SyncProgress | null;
             ultimaSincronizacaoEm: Date | null;
             ultimoErro: string | null;
             resumo: {
@@ -69,6 +77,7 @@ export declare class GoogleDriveService implements OnApplicationBootstrap, OnMod
             pastaNome: string;
             pastaUrl: string;
             sincronizando: boolean;
+            progresso: SyncProgress | null;
             ultimaSincronizacaoEm: Date | null;
             ultimoErro: string | null;
             resumo: {
@@ -90,6 +99,8 @@ export declare class GoogleDriveService implements OnApplicationBootstrap, OnMod
     private start;
     private claim;
     private run;
+    private reportProgress;
+    private forgetVanished;
     private syncFolder;
     private findOrCreateWork;
     private linkArtist;

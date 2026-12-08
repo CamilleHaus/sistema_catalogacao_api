@@ -22,7 +22,8 @@ const works_service_1 = require("../works/works.service");
 const google_drive_gateway_1 = require("./google-drive.gateway");
 const google_drive_rules_1 = require("./google-drive.rules");
 const LOCAL_ASSINATURA_PADRAO = 'A definir';
-const STALE_LOCK_MS = 30 * 60 * 1000;
+const STALE_LOCK_MS = 5 * 60 * 1000;
+const PROGRESS_WRITE_MS = 2000;
 const MAX_DEPTH = 10;
 const NO_MEDIA = {
     imagemId: null,
@@ -80,7 +81,10 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
                 pastaId: integracao.pastaId,
                 pastaNome: integracao.pastaNome,
                 pastaUrl: (0, google_drive_rules_1.folderUrl)(integracao.pastaId),
-                sincronizando: this.isRunning(integracao.sincronizandoDesde),
+                sincronizando: this.isRunning(integracao),
+                progresso: this.isRunning(integracao)
+                    ? (integracao.progresso ?? null)
+                    : null,
                 ultimaSincronizacaoEm: integracao.ultimaSincronizacaoEm,
                 ultimoErro: integracao.ultimoErro,
                 resumo: await this.counts(integracao.id),
@@ -147,7 +151,7 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
             where: { projetoId },
         });
         if (current && current.pastaId !== pastaId) {
-            this.assertIdle(current.sincronizandoDesde);
+            this.assertIdle(current);
             await this.prisma.integracaoDrive.delete({ where: { id: current.id } });
         }
         const integracao = await this.prisma.integracaoDrive.upsert({
@@ -164,7 +168,7 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
         });
         if (!integracao)
             throw new common_1.NotFoundException('Este projeto não está ligado ao Drive.');
-        this.assertIdle(integracao.sincronizandoDesde);
+        this.assertIdle(integracao);
         await this.prisma.integracaoDrive.delete({ where: { id: integracao.id } });
         return { removida: true };
     }
@@ -203,16 +207,21 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
         return true;
     }
     async claim(integracaoId) {
+        const cutoff = new Date(Date.now() - STALE_LOCK_MS);
+        const now = new Date();
         const { count } = await this.prisma.integracaoDrive.updateMany({
             where: {
                 id: integracaoId,
                 ativa: true,
                 OR: [
                     { sincronizandoDesde: null },
-                    { sincronizandoDesde: { lt: new Date(Date.now() - STALE_LOCK_MS) } },
+                    {
+                        sincronizandoDesde: { lt: cutoff },
+                        OR: [{ pulsoEm: null }, { pulsoEm: { lt: cutoff } }],
+                    },
                 ],
             },
-            data: { sincronizandoDesde: new Date() },
+            data: { sincronizandoDesde: now, pulsoEm: now, progresso: client_1.Prisma.DbNull },
         });
         return count > 0;
     }
@@ -247,13 +256,36 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
                 empresaId: integracao.projeto.empresaId,
                 codigoCliente: integracao.projeto.cliente.codigo,
                 summary,
+                progress: {
+                    obrasTotal: 0,
+                    obrasFeitas: 0,
+                    obraAtual: null,
+                    arquivosTotal: 0,
+                    arquivosFeitos: 0,
+                },
+                progressWrittenAt: 0,
+                seen: new Set(),
+                complete: true,
             };
-            for (const item of this.sorted(await this.drive.listChildren(root.id))) {
-                if (item.mimeType === google_drive_rules_1.FOLDER_MIME)
+            const rootItems = await this.drive.listChildren(root.id);
+            const worksFolder = (0, google_drive_rules_1.findWorksFolder)(rootItems);
+            const items = this.sorted(worksFolder ? await this.drive.listChildren(worksFolder.id) : rootItems);
+            const basePath = worksFolder
+                ? `${root.name}/${worksFolder.name}`
+                : root.name;
+            context.progress.obrasTotal = items.filter((item) => item.mimeType === google_drive_rules_1.FOLDER_MIME).length;
+            await this.reportProgress(context, true);
+            for (const item of items) {
+                if (item.mimeType === google_drive_rules_1.FOLDER_MIME) {
                     await this.syncFolder(context, item);
+                    context.progress.obrasFeitas++;
+                    await this.reportProgress(context, true);
+                }
                 else
-                    await this.ignoreFile(context, item, `${root.name}/${item.name}`, null, 'Arquivo solto na pasta principal. Coloque-o dentro da pasta da obra.');
+                    await this.ignoreFile(context, item, `${basePath}/${item.name}`, null, 'Arquivo solto na pasta principal. Coloque-o dentro da pasta da obra.');
             }
+            if (context.complete)
+                await this.forgetVanished(context);
         }
         catch (caught) {
             summary.erro = this.message(caught);
@@ -264,6 +296,8 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
                 where: { id: integracaoId },
                 data: {
                     sincronizandoDesde: null,
+                    pulsoEm: null,
+                    progresso: client_1.Prisma.DbNull,
                     ultimaSincronizacaoEm: new Date(),
                     ultimoErro: summary.erro,
                 },
@@ -271,7 +305,42 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
         }
         return summary;
     }
+    async reportProgress(context, force = false) {
+        const now = Date.now();
+        if (!force && now - context.progressWrittenAt < PROGRESS_WRITE_MS)
+            return;
+        context.progressWrittenAt = now;
+        await this.prisma.integracaoDrive.update({
+            where: { id: context.integracaoId },
+            data: { pulsoEm: new Date(now), progresso: { ...context.progress } },
+        });
+    }
+    async forgetVanished(context) {
+        const { integracaoId, seen } = context;
+        const [files, folders] = await Promise.all([
+            this.prisma.arquivoDrive.findMany({
+                where: { integracaoId, status: { not: client_1.StatusArquivoDrive.IMPORTADO } },
+                select: { id: true, driveId: true },
+            }),
+            this.prisma.pastaDrive.findMany({
+                where: { integracaoId, obraId: null },
+                select: { id: true, driveId: true },
+            }),
+        ]);
+        const gone = (rows) => rows.filter((row) => !seen.has(row.driveId)).map((row) => row.id);
+        await this.prisma.arquivoDrive.deleteMany({
+            where: { id: { in: gone(files) } },
+        });
+        await this.prisma.pastaDrive.deleteMany({
+            where: { id: { in: gone(folders) } },
+        });
+    }
     async syncFolder(context, folder) {
+        context.seen.add(folder.id);
+        context.progress.obraAtual = folder.name;
+        context.progress.arquivosTotal = 0;
+        context.progress.arquivosFeitos = 0;
+        await this.reportProgress(context, true);
         const key = {
             integracaoId_driveId: {
                 integracaoId: context.integracaoId,
@@ -322,10 +391,16 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
                 data: { mensagem: `Falha ao ler a pasta: ${this.message(caught)}` },
             });
             context.summary.erros++;
+            context.complete = false;
             return;
         }
-        for (const { item, caminho } of files)
+        context.progress.arquivosTotal = files.length;
+        await this.reportProgress(context, true);
+        for (const { item, caminho } of files) {
             await this.syncFile(context, obraId, item, caminho);
+            context.progress.arquivosFeitos++;
+            await this.reportProgress(context);
+        }
     }
     async findOrCreateWork(context, numeroManual) {
         const find = () => this.prisma.obra.findFirst({
@@ -384,6 +459,7 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
         return result;
     }
     async syncFile(context, obraId, item, caminho) {
+        context.seen.add(item.id);
         const versao = (0, google_drive_rules_1.fileVersion)(item);
         const existing = await this.prisma.arquivoDrive.findUnique({
             where: {
@@ -396,7 +472,7 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
         if (existing &&
             existing.versao === versao &&
             existing.obraId === obraId &&
-            existing.status !== client_1.StatusArquivoDrive.ERRO) {
+            existing.status === client_1.StatusArquivoDrive.IMPORTADO) {
             if (existing.nome !== item.name || existing.caminho !== caminho)
                 await this.prisma.arquivoDrive.update({
                     where: { id: existing.id },
@@ -603,6 +679,7 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
         return { ...NO_MEDIA, anexoId: anexo.id };
     }
     async ignoreFile(context, item, caminho, obraId, motivo) {
+        context.seen.add(item.id);
         const existing = await this.prisma.arquivoDrive.findUnique({
             where: {
                 integracaoId_driveId: {
@@ -674,13 +751,15 @@ let GoogleDriveService = GoogleDriveService_1 = class GoogleDriveService {
             throw new common_1.ServiceUnavailableException('A integração com o Google Drive não está configurada no servidor.');
         return email;
     }
-    assertIdle(sincronizandoDesde) {
-        if (this.isRunning(sincronizandoDesde))
+    assertIdle(lock) {
+        if (this.isRunning(lock))
             throw new common_1.ConflictException('Há uma sincronização em andamento. Tente de novo quando ela terminar.');
     }
-    isRunning(sincronizandoDesde) {
-        return (sincronizandoDesde !== null &&
-            Date.now() - sincronizandoDesde.getTime() < STALE_LOCK_MS);
+    isRunning({ sincronizandoDesde, pulsoEm }) {
+        if (!sincronizandoDesde)
+            return false;
+        const last = Math.max(sincronizandoDesde.getTime(), pulsoEm?.getTime() ?? 0);
+        return Date.now() - last < STALE_LOCK_MS;
     }
     sorted(items) {
         return [...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));

@@ -1,9 +1,9 @@
-import { CreateWorkAttachmentDto, CreateWorkImageDto, UpdateWorkAttachmentDto, UpdateWorkImageDto } from './dto/work-media.dto';
+import { CreateWorkAttachmentDto, CreateWorkImageDto, GalleryQueryDto, UpdateWorkAttachmentDto, UpdateWorkImageDto } from './dto/work-media.dto';
 import { WorkMediaService } from './work-media.service';
 export declare class WorkMediaController {
     private readonly service;
     constructor(service: WorkMediaService);
-    gallery(p: string, w: string): Promise<{
+    gallery(p: string, w: string, query: GalleryQueryDto): Promise<{
         imagens: {
             principal: boolean;
             id: string;
@@ -27,6 +27,12 @@ export declare class WorkMediaController {
             localAssinaturaId: string;
             catalogacaoId: string;
         })[];
+        paginacao: {
+            pagina: number;
+            limite: number;
+            total: number;
+            totalPaginas: number;
+        };
     }>;
     createImage(p: string, w: string, dto: CreateWorkImageDto): Promise<{
         id: string;

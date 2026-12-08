@@ -22,7 +22,7 @@ function validateEnvironment(config) {
     const storageSecretKey = typeof config.STORAGE_SECRET_KEY === 'string'
         ? config.STORAGE_SECRET_KEY
         : '';
-    const storageMaxFileSizeMb = Number(config.STORAGE_MAX_FILE_SIZE_MB ?? 10);
+    const storageMaxFileSizeMb = Number(config.STORAGE_MAX_FILE_SIZE_MB ?? 100);
     const driveSyncIntervalMinutes = Number(config.GOOGLE_DRIVE_SYNC_INTERVAL_MINUTES ?? 10);
     if (!environments.has(environment)) {
         throw new Error('NODE_ENV deve ser development, test ou production.');

@@ -25,7 +25,7 @@ exports.default = () => ({
         bucket: process.env.STORAGE_BUCKET ?? '',
         accessKey: process.env.STORAGE_ACCESS_KEY ?? '',
         secretKey: process.env.STORAGE_SECRET_KEY ?? '',
-        maxFileSizeBytes: Number(process.env.STORAGE_MAX_FILE_SIZE_MB ?? 10) * 1024 * 1024,
+        maxFileSizeBytes: Number(process.env.STORAGE_MAX_FILE_SIZE_MB ?? 100) * 1024 * 1024,
     },
     googleDrive: {
         credentialsFile: process.env.GOOGLE_DRIVE_CREDENTIALS_FILE?.trim() ?? '',

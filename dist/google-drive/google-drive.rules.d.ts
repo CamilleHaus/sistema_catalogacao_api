@@ -21,6 +21,7 @@ export type FileDecision = {
     motivo: string;
 };
 export declare function classifyFile(item: DriveItem, maxBytes: number): FileDecision;
+export declare function findWorksFolder(items: DriveItem[]): DriveItem | null;
 export declare function parseWorkFolder(name: string, codigoCliente: string): {
     numero: string;
     artista: string | null;

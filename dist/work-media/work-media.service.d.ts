@@ -1,11 +1,11 @@
 import { PrismaService } from '../database/prisma.service';
 import { StorageService } from '../storage/storage.service';
-import type { CreateWorkAttachmentDto, CreateWorkImageDto, UpdateWorkAttachmentDto, UpdateWorkImageDto } from './dto/work-media.dto';
+import type { CreateWorkAttachmentDto, CreateWorkImageDto, GalleryQueryDto, UpdateWorkAttachmentDto, UpdateWorkImageDto } from './dto/work-media.dto';
 export declare class WorkMediaService {
     private readonly prisma;
     private readonly storage;
     constructor(prisma: PrismaService, storage: StorageService);
-    gallery(projetoId: string, obraId: string): Promise<{
+    gallery(projetoId: string, obraId: string, query: GalleryQueryDto): Promise<{
         imagens: {
             principal: boolean;
             id: string;
@@ -29,6 +29,12 @@ export declare class WorkMediaService {
             localAssinaturaId: string;
             catalogacaoId: string;
         })[];
+        paginacao: {
+            pagina: number;
+            limite: number;
+            total: number;
+            totalPaginas: number;
+        };
     }>;
     createImage(projetoId: string, obraId: string, dto: CreateWorkImageDto): Promise<{
         id: string;
